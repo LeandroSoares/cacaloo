@@ -24,11 +24,25 @@ jobs:
           port: ${{ secrets.PROD_SSH_PORT }}
           envs: PROJECT_DIR,ENV_DATA
           script: |
+            set -e
+
             # Definições
             TARGET_DIR="${PROJECT_DIR}"
             cd "$TARGET_DIR"
+
+            # Preserva o handler PHP gerenciado pelo cPanel (MultiPHP Manager) em public/.htaccess
+            CPANEL_HANDLER=""
+            if [ -f "public/.htaccess" ] && grep -q "BEGIN cPanel-generated handler" public/.htaccess; then
+              CPANEL_HANDLER=$(sed -n '/# php -- BEGIN cPanel-generated handler/,/# php -- END cPanel-generated handler/p' public/.htaccess)
+            fi
+            git checkout -- public/.htaccess || true
+
             git checkout main
             git pull origin main
+
+            if [ -n "$CPANEL_HANDLER" ] && ! grep -q "BEGIN cPanel-generated handler" public/.htaccess; then
+              printf "\n%s\n" "$CPANEL_HANDLER" >> public/.htaccess
+            fi
 
             # Generate Version from Short Commit Hash
             VERSION=$(git rev-parse --short HEAD)
