@@ -164,20 +164,53 @@ class UserControllerTest extends TestCase
      */
     public function test_cannot_delete_system_admin_user(): void
     {
-        // Criar o usuário sysadmin
-        $sysadminRole = Role::create(['name' => 'sysadmin']);
+        Role::create(['name' => 'sysadmin']);
         $sysadmin = User::factory()->create([
             'name' => 'Administrador do Sistema',
             'email' => 'admin@cacaloo.com.br',
         ]);
         $sysadmin->assignRole('sysadmin');
 
-        $response = $this->actingAs($this->admin)->delete('/admin/users/'.$sysadmin->id);
+        $otherSysadmin = User::factory()->create();
+        $otherSysadmin->assignRole('sysadmin');
+
+        $response = $this->actingAs($otherSysadmin)->delete('/admin/users/'.$sysadmin->id);
 
         $response->assertRedirect('/admin/users');
         $response->assertSessionHas('error', 'O usuário administrador do sistema não pode ser excluído.');
         $this->assertDatabaseHas('users', [
             'email' => 'admin@cacaloo.com.br',
         ]);
+    }
+
+    public function test_admin_cannot_assign_sysadmin_role_or_manage_sysadmin_users(): void
+    {
+        Role::create(['name' => 'sysadmin']);
+        $sysadmin = User::factory()->create([
+            'email' => 'outro-sysadmin@cacaloo.com.br',
+        ]);
+        $sysadmin->assignRole('sysadmin');
+
+        $this->actingAs($this->admin)
+            ->post('/admin/users', [
+                'name' => 'Escalado',
+                'email' => 'escalado@exemplo.com',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+                'roles' => ['sysadmin'],
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('users', ['email' => 'escalado@exemplo.com']);
+
+        $this->actingAs($this->admin)->get('/admin/users/'.$sysadmin->id.'/edit')->assertForbidden();
+        $this->actingAs($this->admin)
+            ->put('/admin/users/'.$sysadmin->id, [
+                'name' => 'Alterado',
+                'email' => 'outro-sysadmin@cacaloo.com.br',
+                'roles' => ['admin'],
+            ])
+            ->assertForbidden();
+        $this->actingAs($this->admin)->delete('/admin/users/'.$sysadmin->id)->assertForbidden();
     }
 }

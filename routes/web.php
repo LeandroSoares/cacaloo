@@ -125,8 +125,10 @@ Route::middleware(['auth', SysAdminAccess::class])->prefix('sysadmin')->name('sy
     // Gerenciamento de Permissões
     Route::resource('permissions', PermissionController::class);
 
-    // Logs do Sistema
-    Route::get('/system/logs', [App\Http\Controllers\SysAdmin\DashboardController::class, 'logs'])->name('system.logs');
+    // Logs do Sistema (exige reconfirmação de senha)
+    Route::get('/system/logs', [App\Http\Controllers\SysAdmin\DashboardController::class, 'logs'])
+        ->middleware('password.confirm')
+        ->name('system.logs');
 
     // Gerenciamento de Papéis e Permissões
     Route::resource('roles', RoleController::class);
@@ -138,10 +140,11 @@ Route::middleware(['auth', SysAdminAccess::class])->prefix('sysadmin')->name('sy
 // Privado (Portal)
 Route::get('/portal/artigos', [ContentController::class, 'portalIndex'])
     ->name('portal.articles')
-    ->middleware('auth');
+    ->middleware(['auth', 'verified']);
 
 Route::get('/portal/{slug}', [ContentController::class, 'showPrivate'])
     ->name('portal.content')
+    ->middleware(['auth', 'verified'])
     ->where('slug', '[a-z0-9\-]+');
 
 // Público (Prefixo /c/ para evitar conflitos com rotas de sistema como /login)

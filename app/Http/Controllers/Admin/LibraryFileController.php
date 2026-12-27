@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\LibraryStorageException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LibraryFileRequest;
 use App\Models\LibraryFile;
 use App\Models\LibraryTag;
 use App\Services\LibraryFileService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LibraryFileController extends Controller
@@ -58,12 +60,31 @@ class LibraryFileController extends Controller
 
     public function store(LibraryFileRequest $request)
     {
-        $this->libraryService->create(
-            $request->validated(),
-            $request->file('file'),
-            $request->file('cover'),
-            $request->user()
-        );
+        try {
+            $this->libraryService->create(
+                $request->validated(),
+                $request->file('file'),
+                $request->file('cover'),
+                $request->user()
+            );
+        } catch (LibraryStorageException $e) {
+            return back()
+                ->withInput($request->except(['file', 'cover']))
+                ->withErrors(['file' => $e->getMessage()])
+                ->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Erro inesperado ao adicionar arquivo na Biblioteca.', [
+                'error' => $e->getMessage(),
+                'user_id' => $request->user()?->id,
+            ]);
+
+            $msg = 'Não foi possível salvar o arquivo neste momento. Verifique os dados informados e tente novamente. Se o problema continuar, avise o suporte técnico.';
+
+            return back()
+                ->withInput($request->except(['file', 'cover']))
+                ->withErrors(['file' => $msg])
+                ->with('error', $msg);
+        }
 
         return redirect()
             ->route('admin.library.index')
@@ -90,12 +111,32 @@ class LibraryFileController extends Controller
 
     public function update(LibraryFileRequest $request, LibraryFile $library)
     {
-        $this->libraryService->update(
-            $library,
-            $request->validated(),
-            $request->file('file'),
-            $request->file('cover')
-        );
+        try {
+            $this->libraryService->update(
+                $library,
+                $request->validated(),
+                $request->file('file'),
+                $request->file('cover')
+            );
+        } catch (LibraryStorageException $e) {
+            return back()
+                ->withInput($request->except(['file', 'cover']))
+                ->withErrors(['file' => $e->getMessage()])
+                ->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Erro inesperado ao atualizar arquivo na Biblioteca.', [
+                'error' => $e->getMessage(),
+                'file_id' => $library->id,
+                'user_id' => $request->user()?->id,
+            ]);
+
+            $msg = 'Não foi possível salvar as alterações do arquivo neste momento. Tente novamente ou avise o suporte técnico.';
+
+            return back()
+                ->withInput($request->except(['file', 'cover']))
+                ->withErrors(['file' => $msg])
+                ->with('error', $msg);
+        }
 
         return redirect()
             ->route('admin.library.index')

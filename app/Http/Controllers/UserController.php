@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
@@ -32,7 +33,7 @@ class UserController extends Controller
      */
     public function create(): View
     {
-        $roles = Role::all();
+        $roles = $this->availableRolesForCurrentUser();
 
         return view('admin.users.create', compact('roles'));
     }
@@ -46,8 +47,11 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
-            'roles' => 'required|array',
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'required|string|exists:roles,name',
         ]);
+
+        $this->ensureCanAssignRoles($request->input('roles', []));
 
         $user = User::create([
             'name' => $request->name,
@@ -66,7 +70,9 @@ class UserController extends Controller
      */
     public function edit(User $user): View
     {
-        $roles = Role::all();
+        $this->ensureCanManageUser($user);
+
+        $roles = $this->availableRolesForCurrentUser();
 
         return view('admin.users.edit', compact('user', 'roles'));
     }
@@ -76,11 +82,16 @@ class UserController extends Controller
      */
     public function update(Request $request, User $user): RedirectResponse
     {
+        $this->ensureCanManageUser($user);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email,'.$user->id,
-            'roles' => 'required|array',
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'required|string|exists:roles,name',
         ]);
+
+        $this->ensureCanAssignRoles($request->input('roles', []));
 
         $userData = [
             'name' => $request->name,
@@ -106,6 +117,8 @@ class UserController extends Controller
      */
     public function destroy(User $user): RedirectResponse
     {
+        $this->ensureCanManageUser($user);
+
         // Verificar se o usuário é o sysadmin inicial (não pode ser excluído)
         if ($user->email === 'admin@cacaloo.com.br') {
             return redirect()->route('admin.users.index')
@@ -125,6 +138,32 @@ class UserController extends Controller
 
             return redirect()->route('admin.users.index')
                 ->with('success', 'Usuário desativado com sucesso.');
+        }
+    }
+
+    private function availableRolesForCurrentUser(): Collection
+    {
+        if (Auth::check() && Auth::user()->hasRole('sysadmin')) {
+            return Role::all();
+        }
+
+        return Role::where('name', '!=', 'sysadmin')->get();
+    }
+
+    private function ensureCanManageUser(User $targetUser): void
+    {
+        if ($targetUser->hasRole('sysadmin') && ! (Auth::check() && Auth::user()->hasRole('sysadmin'))) {
+            abort(403, 'Apenas administradores do sistema podem gerenciar usuários sysadmin.');
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $roles
+     */
+    private function ensureCanAssignRoles(array $roles): void
+    {
+        if (in_array('sysadmin', $roles, true) && ! (Auth::check() && Auth::user()->hasRole('sysadmin'))) {
+            abort(403, 'Apenas administradores do sistema podem atribuir o papel sysadmin.');
         }
     }
 }

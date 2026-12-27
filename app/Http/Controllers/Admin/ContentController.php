@@ -6,11 +6,16 @@ use App\Enums\ContentType;
 use App\Enums\ContentVisibility;
 use App\Http\Controllers\Controller;
 use App\Models\Content;
+use App\Services\HtmlSanitizer;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Enum;
 
 class ContentController extends Controller
 {
+    public function __construct(
+        private readonly HtmlSanitizer $htmlSanitizer
+    ) {}
+
     /**
      * Display a listing of the resource.
      */
@@ -46,6 +51,8 @@ class ContentController extends Controller
             'published_at' => 'nullable|date',
             'is_active' => 'boolean',
         ]);
+
+        $validated['body'] = $this->htmlSanitizer->sanitize($validated['body']);
 
         Content::create($validated);
 
@@ -83,6 +90,8 @@ class ContentController extends Controller
         // Tratar checkbox is_active se não vier (bizarro no HTML)
         // Mas usando form bind do Laravel ou input hidden resolve.
         // Aqui assumo que o request trará os dados corretos.
+
+        $validated['body'] = $this->htmlSanitizer->sanitize($validated['body']);
 
         $content->update($validated);
 
